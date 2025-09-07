@@ -1,0 +1,861 @@
+<?php
+// Secure session start, identical to your other dashboard pages
+@session_start();
+$isAuthed  = isset($_SESSION['user_id']);
+$username  = $_SESSION['user_id'] ? ($_SESSION['username'] ?? '') : '';
+$is_admin  = isset($_SESSION['is_admin']) ? (int)$_SESSION['is_admin'] : 0;
+// Use displayName for consistency with other pages
+$displayName = $_SESSION['full_name'] ?? $_SESSION['username'] ?? 'User';
+
+if (!$isAuthed) {
+    // Path is relative to the subfolder (../)
+    header('Location: ../login.html');
+    exit;
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Flashcards - Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="https://latanish.com/wp-content/uploads/2023/01/LOGO-LATANISH-1.gif" type="image/gif">
+    
+    <!-- External Styles & Fonts for the Dashboard Layout -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- MERGED & CORRECTED CSS -->
+    <style>
+        /* --- Dashboard Layout CSS --- */
+        :root {
+            --brand: #00a7c7;
+            --brand-dark: #0095b3;
+            --brand-light: #e0f7fa;
+            --bg: #f5f7fa;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --border-color: #e5e7eb;
+            --sidebar-width: 260px;
+            --shadow-sm: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            --shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+            --border-radius: 0.75rem;
+        }
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            font-family: 'Nunito', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        h1, h2, h3, strong { font-weight: 800; }
+
+        /* --- Sidebar --- */
+        .sidebar { width: var(--sidebar-width); height: 100vh; background: #ffffff; border-right: 1px solid var(--border-color); display: flex; flex-direction: column; padding: 24px; position: fixed; left: 0; top: 0; z-index: 200; flex-shrink: 0; }
+        .sidebar .brand-logo { display: block; margin-bottom: 32px; }
+        .sidebar .brand-logo img { max-height: 60px; width: auto; display:block; margin:0 auto; }
+        .sidebar-nav { list-style: none; margin: 0; padding: 0; }
+        .sidebar-nav a { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; font-weight: 600; font-size: 15px; color: var(--text); text-decoration: none; transition: background .2s ease, color .2s ease; }
+        .sidebar-nav a:hover { background: var(--brand-light); }
+        .sidebar-nav a.active { background: var(--brand); color: #fff; box-shadow: 0 4px 12px rgba(0,167,199,.2); }
+        .sidebar-nav a .nav-icon { font-size: 18px; width: 20px; text-align: center; }
+        .user-profile { margin-top: auto; padding-top: 24px; border-top: 1px solid var(--border-color); }
+        .user-profile a { display: block; width: 100%; text-align: center; padding: 10px; border-radius: 10px; background: #f1f5f9; color: var(--muted); text-decoration: none; font-weight: 600; transition: background .2s ease, color .2s ease; }
+        .user-profile a:hover { background: #e2e8f0; color: var(--text); }
+        
+        /* --- Main Content Area --- */
+        .main-content { flex-grow: 1; padding: 40px; margin-left: var(--sidebar-width); overflow-y: auto; height: 100vh; }
+        .flashcard-container { max-width: 780px; margin: 0 auto; }
+        
+        /* --- Flashcard App Specific Styles --- */
+        .flashcard-container nav { display: flex; flex-direction: column; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--border-color); margin-bottom: 1.5rem; }
+        .flashcard-container nav ul { display: flex; flex-wrap: wrap; justify-content: center; padding: 0; margin: 0; list-style: none; }
+        .flashcard-container nav li { margin: 0.2rem; }
+
+        .btn { display: inline-block; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--border-color); font-weight: 700; font-size: 15px; cursor: pointer; text-decoration: none; text-align: center; transition: all .2s ease; background-color: #fff; color: var(--text); }
+        .btn:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+        .btn.primary { background-color: var(--brand); color: #fff; border-color: var(--brand); }
+        .btn.secondary { background-color: #e2e8f0; border-color: #e2e8f0; color: var(--text); }
+        .btn.secondary.outline { background-color: transparent; border-color: var(--border-color); }
+        .btn.danger { background-color: #fee2e2; color: #991b1b; border-color: #fecaca; }
+
+        .master-review-card { background-image: linear-gradient(45deg, #00a7c7, #007a9b); color: #fff; margin-bottom: 1.5rem; padding: 1.5rem; display: flex; align-items: center; gap: 1.25rem; border: none; cursor: pointer; box-shadow: 0 10px 25px -5px rgba(0, 122, 155, 0.2), 0 8px 10px -6px rgba(0, 122, 155, 0.2); transition: transform 0.2s ease, box-shadow 0.2s ease; border-radius: var(--border-radius); }
+        .master-review-card:hover { transform: translateY(-5px); box-shadow: 0 20px 30px -10px rgba(0, 122, 155, 0.25), 0 12px 15px -8px rgba(0, 122, 155, 0.25); }
+        .master-review-card .icon { font-size: 2.5rem; flex-shrink: 0; }
+        .master-review-card strong { font-size: 1.25rem; display: block; color: #fff; margin-bottom: 0.1rem; }
+        .master-review-card small { opacity: 0.85; }
+
+        #deck-selector-view .deck-item { background: #fff; border-radius: var(--border-radius); border: 1px solid var(--border-color); margin-bottom: 1rem; transition: box-shadow .2s ease; }
+        #deck-selector-view .deck-card { position: relative; padding: 1rem 1.5rem; min-height: 56px; cursor: pointer; }
+        
+        .deck-menu-btn { position: absolute; top: .5rem; right: .5rem; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; border-radius: 6px; cursor: pointer; color: #333; line-height: 1; z-index: 5; }
+        .deck-menu-btn:hover { background: rgba(0, 0, 0, .06) }
+        
+        .expandable-content { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.3s ease-out; }
+        .expandable-content > div { overflow: hidden; }
+        .expandable-content.expanded { grid-template-rows: 1fr; }
+        .actions-panel { position: relative; background-color: #f8fafc; border-top: 1px solid var(--border-color); padding: 1rem; }
+        .actions-panel .form-group { margin-bottom: 0.5rem; }
+        .actions-panel .btn-group { display: flex; gap: 0.5rem; justify-content: flex-end; }
+        .info-panel { position: relative; padding: 1.5rem; background: #fff; border: 1px solid var(--border-color); border-radius: var(--border-radius); margin-top: 1rem; }
+
+        .close-btn { position: absolute; top: 0.5rem; right: 0.5rem; background: transparent; border: none; font-size: 1.5rem; line-height: 1; color: var(--muted); cursor: pointer; padding: 0.25rem 0.5rem; }
+        .close-btn:hover { color: var(--text); }
+
+        #card { background: transparent; border: none; box-shadow: none; padding: 0; margin: 0 }
+        .flip-wrapper { perspective: 1200px; width: 100%; min-height: 300px; cursor: pointer; }
+        .flip-card { width: 100%; min-height: 300px; position: relative; transform-style: preserve-3d; transition: transform .68s cubic-bezier(.2, .7, .1, 1); }
+        .flip-card.is-flipped { transform: rotateY(180deg); }
+        .flip-face { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; background: #fff; border-radius: var(--border-radius); box-shadow: var(--shadow); padding: 1rem; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+        
+        .card-front-text, .card-back-text, .answer-big, .translation-small { font-weight: 800; z-index: 1; position: relative; }
+        .card-front-text { font-size: clamp(2rem, 8vw, 3rem); }
+        .card-back-text, .translation-small { font-size: clamp(1.25rem, 5vw, 1.75rem); }
+        .sentence-text { font-size: clamp(1rem, 4vw, 1.2rem); color: #444; margin-top: 1rem; line-height: 1.35; }
+        .audio-btn { cursor: pointer; margin-left: 12px; font-size: 1.25rem; vertical-align: middle }
+        
+        #controls { margin-top: 1rem }
+        #controls:empty { display: none }
+        .button-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); gap: .5rem }
+        
+        #controls button { transition: all 0.2s ease-in-out; border:none; border-radius: 8px; }
+        #controls button:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); }
+        button[data-rating="again"] { background: #fee2e2; color: #991b1b; }
+        button[data-rating="hard"] { background: #ffedd5; color: #9a3412; }
+        button[data-rating="good"] { background: #dcfce7; color: #166534; }
+        button[data-rating="easy"] { background: #dbeafe; color: #1e40af; }
+        
+        #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 20px; border-radius: var(--border-radius); z-index: 4000; opacity: 0; transition: opacity .3s; pointer-events: none }
+        #toast.show { opacity: 1 }
+
+        input, select, textarea { width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border-color); background: #fdfdfd; font-family: 'Nunito', sans-serif; font-size: 1rem; }
+        
+        /* Stats Styles */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; }
+        .kpi { background: #fff; border-radius: var(--border-radius); padding: 1rem; box-shadow: var(--shadow-sm); text-align: center; }
+        .kpi .label { color: var(--muted); font-size: .8rem; margin-bottom: 0.25rem; display: block; }
+        .kpi .value { font-size: 1.75rem; font-weight: 800; line-height: 1; }
+        .chart-container { background: #fff; border-radius: var(--border-radius); padding: 1.5rem; box-shadow: var(--shadow-sm); margin-top: 1.5rem; }
+        
+        @media (max-width: 768px) {
+            body { flex-direction: column; height: auto; overflow-y: visible; }
+            .sidebar { width: 100%; height: auto; position: static; flex-direction: row; justify-content: space-between; align-items: center; padding: 16px; }
+            .sidebar-nav { display: none; }
+            .sidebar .brand-logo, .user-profile { margin: 0; padding: 0; border: none; }
+            .main-content { margin-left: 0; padding: 24px; height: auto; }
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="sidebar">
+        <div>
+            <a href="../dashboard.php" class="brand-logo">
+                <img src="https://latanish.com/latanishlogo.png" alt="Logo">
+            </a>
+            <ul class="sidebar-nav">
+                <li><a href="../dashboard.php"><i class="fa-solid fa-grip nav-icon"></i> Dashboard</a></li>
+                <li><a href="../charlemos/charlemos-page.php"><i class="fa-solid fa-comments nav-icon"></i> ¡Charlemos!</a></li>
+                <li><a href="#" class="active"><i class="fa-solid fa-layer-group nav-icon"></i> Flashcards</a></li>
+                <li><a href="../feedback/feedback-page.php"><i class="fa-solid fa-pen-to-square nav-icon"></i> Give Feedback</a></li>
+            </ul>
+        </div>
+        <div class="user-profile">
+            <a href="#" id="logout-btn">
+                Logout (<?php echo htmlspecialchars($displayName); ?>)
+            </a>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        <div class="flashcard-container">
+            <div id="main-app-view">
+                <nav>
+                    <ul>
+                        <li><span id="admin-pill" style="display: none; background: #fee2e2; color: #991b1b; padding: 4px 8px; border-radius: 99px; font-size: 0.8rem;" <?php echo $is_admin ? '' : 'hidden'; ?>>Admin</span></li>
+                    </ul>
+                    <ul>
+                        <li><span id="session-pill" class="btn secondary">0 rev • 0%</span></li>
+                        <li><button id="stats-btn" class="btn">Stats</button></li>
+                        <li><button id="add-card-btn" class="btn">Add Card</button></li>
+                        <li id="admin-link" <?php echo $is_admin ? '' : 'hidden'; ?>><a href="admin_users.php" role="button" class="btn">Users (Admin)</a></li>
+                    </ul>
+                </nav>
+
+                <section id="deck-selector-view">
+                    <h2>Your Decks</h2>
+                    <article id="master-review-btn" class="master-review-card">
+                        <div class="icon"><i class="fa-solid fa-bolt"></i></div>
+                        <div>
+                            <strong>Master Review</strong>
+                            <small>Review all due cards from every deck at once.</small>
+                        </div>
+                    </article>
+                    <div id="deck-list" aria-busy="true"></div>
+                    <div style="margin-top: 1rem; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem;">
+                        <button id="help-btn" class="btn secondary">How It Works</button>
+                        <button id="recs-btn" class="btn secondary">Card Tips</button>
+                        <button id="science-btn" class="btn secondary">Why It Works 🧠</button>
+                    </div>
+                     <div id="info-container"></div>
+                </section>
+
+                <section id="reviewer-view" hidden>
+                    <h2 id="reviewer-deck-title"></h2>
+                    <article id="card">
+                        <div id="flip-wrapper" class="flip-wrapper">
+                            <div id="flipCard" class="flip-card">
+                                <div class="flip-face flip-front" id="flipFront"></div>
+                                <div class="flip-face flip-back"  id="flipBack"></div>
+                            </div>
+                        </div>
+                    </article>
+                    <div id="controls"></div>
+                    <div style="margin-top:1rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                        <button id="back-to-decks-btn" class="btn secondary">Back to Decks</button>
+                        <button id="browse-deck-btn" class="btn">Browse This Deck</button>
+                    </div>
+                </section>
+
+                <section id="add-card-view" hidden>
+                    <h2>Add a New Card</h2>
+                    <form id="add-card-form" style="display: flex; flex-direction: column; gap: 1rem;">
+                        <label>Deck
+                            <select id="deck-select-in-form" name="deckId" required></select>
+                        </label>
+                        <div id="new-deck-name-container" hidden>
+                            <label>New Deck Name
+                                <input type="text" id="new-deck-name" name="newDeckName">
+                            </label>
+                        </div>
+                        <hr>
+                        <label>Card Type
+                            <select id="cardType" name="cardType">
+                                <option value="Word" selected>Word</option>
+                                <option value="Word Combination">Word Combination</option>
+                                <option value="Ask a question">Ask a question</option>
+                                <option value="Fill in the blank">Fill in the blank</option>
+                            </select>
+                        </label>
+                        <div><label id="lbl-main">Word<input type="text" name="spanish" id="fld-main" /></label></div>
+                        <div><label id="lbl-sent-es">Sentence in Spanish<textarea name="sentence" id="fld-sent-es" placeholder="Use your word to create a sentence"></textarea></label></div>
+                        <div><label id="lbl-sent-en">Sentence in English<input type="text" name="english" id="fld-sent-en" placeholder="Translate your sentence" /></label></div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                             <button type="button" id="cancel-add-card-btn" class="btn secondary">Cancel</button>
+                             <button type="submit" class="btn primary">Save Card</button>
+                        </div>
+                    </form>
+                </section>
+                
+                <section id="browse-deck-view" hidden>
+                     <h2 id="browse-deck-title"></h2>
+                     <div class="browse-toolbar" style="display: grid; grid-template-columns: 1fr auto; gap: 1rem; margin-bottom: 1rem;">
+                        <input id="browse-search" type="search" placeholder="Search..." />
+                        <select id="browse-per-page">
+                            <option value="10">10 / page</option>
+                            <option value="25">25 / page</option>
+                            <option value="50">50 / page</option>
+                        </select>
+                     </div>
+                     <div id="browse-table-container" style="overflow-x:auto;"></div>
+                     <div style="display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: 1rem;">
+                        <button id="back-to-decks-btn-2" class="btn secondary">Back to Decks</button>
+                        <div id="browse-summary" style="text-align: center; color: var(--muted);"></div>
+                        <div style="text-align:right"><button class="btn secondary" id="browse-prev">Prev</button><button class="btn secondary" id="browse-next" style="margin-left: 0.5rem;">Next</button></div>
+                     </div>
+                </section>
+                <section id="stats-view" hidden>
+                     <div id="stats-container"></div>
+                     <button id="back-to-decks-btn-3" class="btn secondary" style="margin-top: 1rem;">Back to Decks</button>
+                </section>
+            </div>
+            
+            <div id="toast"></div>
+        </div>
+    </main>
+    
+    <script>
+        const currentUser = <?php echo json_encode([
+            'userId'   => $_SESSION['user_id'],
+            'username' => $username,
+            'is_admin' => $is_admin
+        ]); ?>;
+
+        async function handleLogout() {
+            try {
+                await fetch('../api.php?action=logout', { method: 'POST', credentials: 'include' });
+            } catch (e) { console.error("Logout failed", e); }
+            window.location.href = '../login.html';
+        }
+        
+        // --- SCRIPT WRAPPED IN DOMCONTENTLOADED ---
+        document.addEventListener('DOMContentLoaded', () => {
+
+            const API_BASE = 'api.php';
+            let currentDeck = null, currentCard = null, userDecks = [];
+            const views = ['deck-selector-view', 'reviewer-view', 'add-card-view', 'browse-deck-view', 'stats-view'];
+            let sessionReviewed = 0, sessionCorrect = 0;
+
+            // --- UTILITY FUNCTIONS ---
+            function updateSessionPill() { const pill = document.getElementById('session-pill'); if (!pill) return; const acc = sessionReviewed ? Math.round((sessionCorrect / sessionReviewed) * 100) : 0; pill.textContent = `${sessionReviewed} rev • ${acc}% acierto`; }
+            const showView = id => views.forEach(v => { const el = document.getElementById(v); if (el) el.hidden = (v !== id); });
+            const showToast = msg => { const t = document.getElementById('toast'); if (!t) return; t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2000); };
+            const escapeHtml = s => (s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            let voices = [];
+            function loadVoices() { voices = window.speechSynthesis.getVoices(); }
+            window.speechSynthesis.onvoiceschanged = loadVoices;
+            function speak(text, rate = 0.9) { if (!('speechSynthesis' in window)) return; if (voices.length === 0) { setTimeout(() => speak(text, rate), 100); return; } const s = window.speechSynthesis; s.cancel(); const utterance = new SpeechSynthesisUtterance(text); let spanishVoice = voices.find(voice => voice.lang.startsWith('es-')); if (spanishVoice) { utterance.voice = spanishVoice; utterance.lang = spanishVoice.lang; } else { utterance.lang = 'es-ES'; } utterance.rate = rate; s.speak(utterance); }
+            
+            // --- API OBJECT ---
+            const api = {
+                call: async (action, data = {}) => { const res = await fetch(`${API_BASE}?action=${encodeURIComponent(action)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(data) }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); },
+                get: async (action, params = {}) => { const q = new URLSearchParams(params).toString(); const res = await fetch(`${API_BASE}?action=${encodeURIComponent(action)}${q ? `&${q}` : ''}`, { credentials: 'include' }); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }
+            };
+            
+            // --- EVENT LISTENERS ---
+            function attachEventListeners() {
+                document.getElementById('logout-btn').addEventListener('click', (e) => { e.preventDefault(); handleLogout(); });
+                document.getElementById('stats-btn').addEventListener('click', showStats);
+                document.getElementById('add-card-btn').addEventListener('click', showAddCardView);
+                document.getElementById('master-review-btn').addEventListener('click', startMasterReview);
+                document.getElementById('help-btn').addEventListener('click', openHelpModal);
+                document.getElementById('recs-btn').addEventListener('click', openRecommendationsModal);
+                document.getElementById('science-btn').addEventListener('click', openScienceModal);
+                document.getElementById('flip-wrapper').addEventListener('click', onFlipWrapperClick);
+                document.getElementById('back-to-decks-btn').addEventListener('click', () => showView('deck-selector-view'));
+                document.getElementById('browse-deck-btn').addEventListener('click', startBrowser);
+                document.getElementById('cancel-add-card-btn').addEventListener('click', () => showView('deck-selector-view'));
+                document.getElementById('back-to-decks-btn-2').addEventListener('click', () => showView('deck-selector-view'));
+                document.getElementById('back-to-decks-btn-3')?.addEventListener('click', () => showView('deck-selector-view'));
+                document.getElementById('add-card-form').addEventListener('submit', handleAddCardSubmit);
+                document.getElementById('deck-select-in-form').addEventListener('change', () => { document.getElementById('new-deck-name-container').hidden = (document.getElementById('deck-select-in-form').value !== '--new--'); });
+                document.getElementById('cardType').addEventListener('change', applyCardTypeLabels);
+                applyCardTypeLabels();
+                document.addEventListener('keydown', (e) => {
+                    const tag = (document.activeElement.tagName || '').toUpperCase();
+                    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+                    const map = { '1': 'again', '2': 'hard', '3': 'good', '4': 'easy' };
+                    if (map[e.key]) {
+                        const btn = document.querySelector(`#controls button[data-rating="${map[e.key]}"]`);
+                        if (btn) { e.preventDefault(); btn.click(); }
+                    }
+                });
+                document.getElementById('browse-search')?.addEventListener('input', () => { browseState.page = 1; loadBrowse(); });
+                document.getElementById('browse-per-page')?.addEventListener('change', () => { browseState.page = 1; browseState.perPage = parseInt(document.getElementById('browse-per-page').value, 10); loadBrowse(); });
+                document.getElementById('browse-prev')?.addEventListener('click', () => { if (browseState.page > 1) { browseState.page--; loadBrowse(); } });
+                document.getElementById('browse-next')?.addEventListener('click', () => { const maxPage = Math.ceil(browseState.total / browseState.perPage) || 1; if (browseState.page < maxPage) { browseState.page++; loadBrowse(); } });
+            }
+            
+            // --- RENDER & DISPLAY FUNCTIONS ---
+            function renderDecks(decks) {
+                userDecks = decks || [];
+                const list = document.getElementById('deck-list');
+                list.innerHTML = '';
+                list.setAttribute('aria-busy', 'false');
+                if (userDecks.length) {
+                    decks.forEach(deck => {
+                        const due = (typeof deck.dueCount !== 'undefined') ? `<br><small class="muted">${deck.dueCount} due today</small>` : '';
+                        const deckItem = document.createElement('div');
+                        deckItem.className = 'deck-item';
+                        deckItem.innerHTML = `<article class="deck-card"><button class="deck-menu-btn" aria-label="Deck options" title="Deck options"><i class="fa-solid fa-ellipsis-vertical"></i></button><strong>${escapeHtml(deck.name)}</strong>${due}</article><div class="expandable-content"><div></div></div>`;
+                        deckItem.querySelector('.deck-card').addEventListener('click', () => startReviewer(deck));
+                        deckItem.querySelector('.deck-menu-btn').addEventListener('click', (e) => { e.stopPropagation(); toggleDeckActions(deck, deckItem); });
+                        list.appendChild(deckItem);
+                    });
+                } else {
+                    list.innerHTML = `<div class="deck-card"><h3>No decks yet.</h3><p>Click "Add Card" to start.</p></div>`;
+                }
+            }
+            
+            let currentlyOpenDeck = null;
+            function toggleDeckActions(deck, deckItem) {
+                const contentWrapper = deckItem.querySelector('.expandable-content');
+                if(currentlyOpenDeck && currentlyOpenDeck !== contentWrapper) {
+                    currentlyOpenDeck.classList.remove('expanded');
+                }
+
+                if (contentWrapper.classList.contains('expanded')) {
+                    contentWrapper.classList.remove('expanded');
+                    currentlyOpenDeck = null;
+                } else {
+                    const panel = contentWrapper.querySelector('div');
+                    panel.innerHTML = `
+                        <div class="actions-panel">
+                            <div id="actions-default-${deck.id}">
+                                <div class="btn-group">
+                                    <button class="btn secondary" data-action="rename">Rename</button>
+                                    <button class="btn secondary" data-action="duplicate">Duplicate</button>
+                                    <button class="btn danger" data-action="delete-prompt">Delete</button>
+                                </div>
+                            </div>
+                            <div id="actions-rename-${deck.id}" hidden>
+                                <div class="form-group">
+                                    <label>New Deck Name</label>
+                                    <input type="text" value="${escapeHtml(deck.name)}">
+                                </div>
+                                <div class="btn-group">
+                                    <button class="btn secondary" data-action="cancel">Cancel</button>
+                                    <button class="btn primary" data-action="save-rename">Save</button>
+                                </div>
+                            </div>
+                            <div id="actions-delete-${deck.id}" hidden>
+                                <p>Are you sure you want to delete this deck?</p>
+                                <div class="btn-group">
+                                    <button class="btn secondary" data-action="cancel">Cancel</button>
+                                    <button class="btn danger" data-action="confirm-delete">Yes, Delete</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+
+                    const showActionPanel = (panelId) => {
+                        panel.querySelectorAll('.actions-panel > div').forEach(p => p.hidden = true);
+                        panel.querySelector(`#${panelId}`).hidden = false;
+                    };
+
+                    panel.querySelector('[data-action="rename"]').addEventListener('click', () => showActionPanel(`actions-rename-${deck.id}`));
+                    panel.querySelector('[data-action="delete-prompt"]').addEventListener('click', () => showActionPanel(`actions-delete-${deck.id}`));
+                    panel.querySelectorAll('[data-action="cancel"]').forEach(btn => btn.addEventListener('click', () => showActionPanel(`actions-default-${deck.id}`)));
+                    
+                    panel.querySelector('[data-action="save-rename"]').addEventListener('click', async () => {
+                        const newName = panel.querySelector(`#actions-rename-${deck.id} input`).value.trim();
+                        if (newName && newName !== deck.name) {
+                            await api.call('renameDeck', { deckId: deck.id, newName });
+                            showToast("Deck renamed");
+                            const decks = await api.get('getDecks');
+                            renderDecks(decks);
+                        }
+                    });
+                     panel.querySelector('[data-action="confirm-delete"]').addEventListener('click', async () => {
+                        await api.call('deleteDeck', { deckId: deck.id });
+                        showToast("Deck deleted");
+                        const decks = await api.get('getDecks');
+                        renderDecks(decks);
+                    });
+                    panel.querySelector('[data-action="duplicate"]').addEventListener('click', async () => {
+                         try {
+                            document.getElementById('deck-list').setAttribute('aria-busy', 'true');
+                            await api.call('duplicateDeck', { deckId: deck.id, deckName: deck.name });
+                            showToast(`Deck "${deck.name}" duplicated successfully!`);
+                            const decks = await api.get('getDecks');
+                            renderDecks(decks);
+                        } catch (e) {
+                            console.error("Failed to duplicate deck:", e);
+                            showToast("Error: Could not duplicate the deck.");
+                            document.getElementById('deck-list').setAttribute('aria-busy', 'false');
+                        }
+                    });
+
+                    contentWrapper.classList.add('expanded');
+                    currentlyOpenDeck = contentWrapper;
+                }
+            }
+
+
+            function startMasterReview() { startReviewer({ id: '--all--', name: 'All Decks' }); }
+            function startReviewer(deck) {
+                currentDeck = deck;
+                document.getElementById('reviewer-deck-title').textContent = `Reviewing: ${escapeHtml(deck.name)}`;
+                document.getElementById('controls').innerHTML = '';
+                showView('reviewer-view');
+                loadNextCard();
+            }
+            function setFrontHTML(html) { document.getElementById('flipFront').innerHTML = html; }
+            function setBackHTML(html) { document.getElementById('flipBack').innerHTML = html; }
+            function loadNextCard() {
+                const fc = document.getElementById('flipCard');
+                fc.classList.remove('is-flipped');
+                document.getElementById('controls').innerHTML = '';
+                setFrontHTML('<p aria-busy="true" style="min-height:2rem"></p>');
+                setBackHTML('');
+                api.get('getNextCard', { deckId: currentDeck.id }).then(renderCard);
+            }
+           
+
+            function onFlipWrapperClick(e) {
+                if (e.target.closest('button,textarea,input,select,a,.audio-btn')) return;
+                flipCard();
+            }
+          // --- CARD RENDERING HELPER FUNCTIONS ---
+function looksLikeQuestionCard(card) {
+  const q = (card.spanish || '').trim();
+  return /[?¿]/.test(q) && !/\{\{c\d+::/.test(card.sentence || '');
+}
+
+// capture only the first cloze part (answer), ignore ::hint
+const CLOZE_CAPTURE_RE = /\{\{c\d+::(.*?)(?:::[^}]*)?\}\}/g;
+
+function revealClozeHTML(s) {
+  return (s || '').replace(CLOZE_CAPTURE_RE, (_m, ans) =>
+    `<span class="cloze" style="color:var(--brand); font-weight:bold;">${escapeHtml(ans)}</span>`
+  );
+}
+
+// Support ⟦ ⟧ OR plain [ ]
+const UI_TAG_RE = /\s*(?:⟦|\[)T:(Q|WC)(?:⟧|\])\s*$/;
+
+function getUiKindFromSentence(s = '') {
+  const m = (s || '').match(UI_TAG_RE);
+  return m ? m[1] : null;
+}
+
+function stripUiTag(s = '') {
+  return (s || '').replace(UI_TAG_RE, '');
+}
+
+function fbMask(sentence) {
+  return (sentence || '').replace(/\[\[(.+?)\]\]/g, '____');
+}
+
+// --- MAIN CARD FUNCTIONS (FIXED) ---
+function renderCard(cardObj) {
+  currentCard = cardObj;
+  if (!currentCard) {
+    setFrontHTML('<h3>🎉<br>All done!</h3>');
+    setBackHTML('');
+    return;
+  }
+  let frontHTML = '';
+
+  switch (currentCard.cardType) {
+    case 'Cloze': {
+      if (looksLikeQuestionCard(currentCard)) {
+        const question = currentCard.spanish || '';
+        frontHTML = `
+          <div class="card-front-text">${escapeHtml(question)}</div>
+          <p class="muted" style="margin-top:.5rem">Click card to show</p>`;
+        break;
+      }
+      const combo = currentCard.spanish || '';
+      const sentence = currentCard.sentence || '';
+      frontHTML = `
+        <div class="card-front-text">${escapeHtml(combo)}</div>
+        ${sentence ? `
+          <p class="sentence-text" style="margin-top:.5rem">
+            ${escapeHtml(sentence)}
+            <span class="audio-btn"
+                  onclick="event.stopPropagation(); speak(decodeURIComponent('${encodeURIComponent(sentence)}'))">🔊</span>
+          </p>` : ''}
+        <p class="muted" style="margin-top:.5rem">Click card to show</p>`;
+      break;
+    }
+
+    case 'Question': {
+      const question = currentCard.spanish || '';
+      frontHTML = `
+        <div class="card-front-text">${escapeHtml(question)}</div>
+        <p class="muted" style="margin-top:.5rem">Click card to show</p>`;
+      break;
+    }
+
+    case 'AskQuestion': {
+      const question = currentCard.spanish || '';
+      frontHTML = `
+        <div class="card-front-text">${escapeHtml(question)}</div>
+        <p class="muted" style="margin-top:.5rem">Click card to show answer</p>`;
+      break;
+    }
+
+    case 'FillBlank': {
+      const tmpl = currentCard.spanish || '';
+      const blanked = fbMask(tmpl);
+      frontHTML = `
+        <div class="card-front-text" style="font-size:1.6rem">${escapeHtml(blanked)}</div>
+        <p class="muted" style="margin-top:.5rem">Click card to show</p>`;
+      break;
+    }
+
+    default: { // Basic / Word
+      const word = currentCard.spanish || '';
+      const sentence = currentCard.sentence || '';
+      const wordHTML = `
+        <div class="card-front-text">
+          ${escapeHtml(word)}
+          <span class="audio-btn"
+                onclick="event.stopPropagation(); speak(decodeURIComponent('${encodeURIComponent(word)}'))">🔊</span>
+        </div>`;
+      const sentenceHTML = sentence ? `
+        <p class="sentence-text">
+          ${escapeHtml(sentence)}
+          <span class="audio-btn"
+                onclick="event.stopPropagation(); speak(decodeURIComponent('${encodeURIComponent(sentence)}'))">🔊</span>
+        </p>` : '';
+      frontHTML = `${wordHTML}${sentenceHTML}`;
+      break;
+    }
+  }
+  setFrontHTML(frontHTML);
+  setBackHTML('');
+}
+
+function flipCard() {
+  if (!currentCard) return;
+  const fc = document.getElementById('flipCard');
+
+  if (!fc.classList.contains('is-flipped')) {
+    let backHTML = '';
+
+    switch (currentCard.cardType) {
+      case 'Cloze': {
+        const rawSentence = currentCard.sentence || '';
+        const kind = getUiKindFromSentence(rawSentence) || 'WC';
+        const sentence = stripUiTag(rawSentence);
+        const translation = currentCard.english || '';
+
+        if (kind === 'Q') {
+          const answer = sentence.trim();
+          backHTML = `
+            ${answer ? `<div class="answer-big">${escapeHtml(answer)}</div>` : ''}
+            ${translation ? `<hr><div class="translation-small">${escapeHtml(translation)}</div>` : ''}`;
+        } else {
+          const revealed = revealClozeHTML(sentence);
+          const answers = [];
+          let m;
+          while ((m = CLOZE_CAPTURE_RE.exec(sentence)) !== null) {
+            answers.push(m[1]);
+          }
+          backHTML = `
+            ${answers.length ? `<div class="answer-big">${escapeHtml(answers.join(', '))}</div>` : ''}
+            ${sentence ? `<p class="sentence-text sentence-bold">${revealed}</p>` : ''}
+            ${translation ? `<hr><div class="translation-small">${escapeHtml(translation)}</div>` : ''}`;
+        }
+        break;
+      }
+
+      case 'AskQuestion': {
+        const answer = currentCard.sentence || '';
+        const translation = currentCard.english || '';
+        backHTML = `
+          ${answer ? `<div class="answer-big">${escapeHtml(answer)}</div>` : ''}
+          ${translation ? `<hr><div class="translation-small">${escapeHtml(translation)}</div>` : ''}`;
+        break;
+      }
+
+      case 'FillBlank': {
+        const fullEs = currentCard.sentence || '';
+        const tr = currentCard.english || '';
+        backHTML = `
+          <div class="card-front-text" style="font-size:1.6rem">${escapeHtml(fullEs)}</div>
+          ${tr ? `<hr><div class="card-back-text" style="font-size:1.25rem">${escapeHtml(tr)}</div>` : ''}`;
+        break;
+      }
+
+      default: { // Basic / Word
+        const sentence = currentCard.sentence || '';
+        const sentenceTranslation = currentCard.english || '';
+        const sentenceHTML = sentence ? `<div class="card-front-text" style="font-size:1.6rem">${escapeHtml(sentence)}</div>` : '';
+        const translationHTML = sentenceTranslation
+          ? `<hr style="margin: 1rem 0; border-color: var(--border-color);"><div class="card-back-text">${escapeHtml(sentenceTranslation)}</div>`
+          : '';
+        backHTML = sentence || sentenceTranslation
+          ? `${sentenceHTML}${translationHTML}`
+          : `<p class="muted">No back side provided for this card.</p>`;
+        break;
+      }
+    }
+
+    setBackHTML(backHTML);
+    showRatingButtons();
+  } else {
+    document.getElementById('controls').innerHTML = '';
+  }
+
+  fc.classList.toggle('is-flipped');
+}
+
+            function showRatingButtons() {
+                const ctrls = document.getElementById('controls');
+                if (!ctrls) return;
+                ctrls.innerHTML = `<div class="button-grid"><button class="btn btn-rating" data-rating="again">Again</button><button class="btn btn-rating" data-rating="hard">Hard</button><button class="btn btn-rating" data-rating="good">Good</button><button class="btn btn-rating" data-rating="easy">Easy</button></div>`;
+                ctrls.querySelector('[data-rating="again"]').addEventListener('click', () => rateCard('again'));
+                ctrls.querySelector('[data-rating="hard"]').addEventListener('click', () => rateCard('hard'));
+                ctrls.querySelector('[data-rating="good"]').addEventListener('click', () => rateCard('good'));
+                ctrls.querySelector('[data-rating="easy"]').addEventListener('click', () => rateCard('easy'));
+            }
+            async function rateCard(rating) {
+                document.querySelectorAll('#controls button').forEach(b => b.disabled = true);
+                try {
+                    await api.call('updateCard', { cardId: currentCard.cardId, rating });
+                    sessionReviewed += 1;
+                    if (rating === 'good' || rating === 'easy') sessionCorrect += 1;
+                    updateSessionPill();
+                } catch (e) {
+                    console.error(e);
+                    showToast('Could not save rating');
+                } finally {
+                    loadNextCard();
+                }
+            }
+
+            function showAddCardView() {
+                const s = document.getElementById('deck-select-in-form');
+                s.innerHTML = '';
+                userDecks.forEach(d => {
+                    const o = document.createElement('option');
+                    o.value = d.id;
+                    o.textContent = d.name;
+                    s.appendChild(o);
+                });
+                const n = document.createElement('option');
+                n.value = '--new--';
+                n.textContent = 'Create a new deck...';
+                s.appendChild(n);
+                document.getElementById('new-deck-name-container').hidden = true;
+                document.getElementById('add-card-form').reset();
+                showView('add-card-view');
+            }
+            async function handleAddCardSubmit(e) {
+                e.preventDefault();
+                const form = e.target;
+                const btn = form.querySelector('button[type="submit"]');
+                let deckId = form.elements.deckId.value;
+                btn.setAttribute('aria-busy', 'true');
+                if (deckId === '--new--') {
+                    const newName = (form.elements.newDeckName.value || '').trim();
+                    if (!newName) { showToast("Please enter a name for the new deck."); btn.removeAttribute('aria-busy'); return; }
+                    const newDeck = await api.call('createDeck', { deckName: newName });
+                    deckId = newDeck.id;
+                }
+                const payload = { deckId, cardType: 'Basic', spanish: form.elements.spanish.value || '', english: form.elements.english.value || '', sentence: form.elements.sentence.value || '' };
+                await api.call('addCard', payload);
+                showToast('Card added!');
+                btn.removeAttribute('aria-busy');
+                const decks = await api.get('getDecks');
+                renderDecks(decks);
+                showView('deck-selector-view');
+            }
+
+            const browseState = { deckId: null, page: 1, perPage: 10, total: 0, q: '' };
+            async function startBrowser() {
+                if (!currentDeck) return;
+                browseState.deckId = currentDeck.id;
+                browseState.page = 1;
+                document.getElementById('browse-deck-title').textContent = `Browse: ${escapeHtml(currentDeck.name)}`;
+                showView('browse-deck-view');
+                await loadBrowse();
+            }
+            async function loadBrowse() {
+                const q = document.getElementById('browse-search').value.trim();
+                browseState.q = q;
+                const res = await api.get('listCards', { deckId: browseState.deckId, page: browseState.page, perPage: browseState.perPage, q });
+                browseState.total = res.total || 0;
+                renderBrowseTable(res.items || []);
+                document.getElementById('browse-summary').textContent = `Showing ${res.items.length} of ${browseState.total}`;
+            }
+            function renderBrowseTable(items) {
+                const container = document.getElementById('browse-table-container');
+                if (!items.length) { container.innerHTML = '<p>No cards found.</p>'; return; }
+                const rows = items.map(it => `<tr><td>${escapeHtml(it.spanish)}</td><td>${escapeHtml(it.english)}</td><td><button class="btn secondary" style="padding: 4px 8px; font-size: 0.8rem;" data-card-id="${it.cardId}">Edit</button></td></tr>`).join('');
+                container.innerHTML = `<table style="width: 100%; border-collapse: collapse;"><thead style="text-align: left;"><tr><th style="padding: 8px; border-bottom: 1px solid var(--border-color);">Front</th><th style="padding: 8px; border-bottom: 1px solid var(--border-color);">Back</th><th style="padding: 8px; border-bottom: 1px solid var(--border-color);"></th></tr></thead><tbody>${rows}</tbody></table>`;
+                container.querySelectorAll('button[data-card-id]').forEach(btn => btn.addEventListener('click', (e) => editCard(e.target.dataset.cardId)));
+            }
+            
+            async function showStats() {
+                const c = document.getElementById('stats-container');
+                c.innerHTML = '<h2>Statistics</h2><p aria-busy="true">Calculating statistics...</p>';
+                showView('stats-view');
+                try {
+                    const stats = await api.get('getStats');
+                    if (!stats) {
+                        c.innerHTML = '<h2>Statistics</h2><p>Could not load statistics. The data appears to be empty.</p>';
+                        return;
+                    }
+                    const k = stats.kpis || {};
+                    const totalCards = Object.values(stats.deckCounts || {}).reduce((a, b) => a + b, 0);
+                    const kpiHtml = `<div class="stats-grid">
+                        <div class="kpi"><span class="label">Due today</span><span class="value">${k.dueToday ?? 0}</span></div>
+                        <div class="kpi"><span class="label">Overdue</span><span class="value">${k.overdue ?? 0}</span></div>
+                        <div class="kpi"><span class="label">New</span><span class="value">${k.newCount ?? 0}</span></div>
+                        <div class="kpi"><span class="label">Learning</span><span class="value">${k.learningCount ?? 0}</span></div>
+                        <div class="kpi"><span class="label">Mature</span><span class="value">${k.matureCount ?? 0}</span></div>
+                        <div class="kpi"><span class="label">Total cards</span><span class="value">${totalCards}</span></div>
+                    </div>`;
+
+                    const fs = stats.forecastSplit || {};
+                    const entries = Object.entries(fs);
+                    const maxVal = Math.max(...entries.map(([, v]) => v.total), 1);
+                    const stackedHtml = `<div class="chart-container">
+                        <h3>30-Day Review Forecast</h3>
+                        <div class="stacked-chart" aria-label="Stacked forecast">
+                            ${entries.map(([date, v], i) => {
+                                const hNew = (v.new / maxVal) * 100;
+                                const hLearn = (v.learning / maxVal) * 100;
+                                const hMat = (v.mature / maxVal) * 100;
+                                const label = (i===0) ? 'Today' : (i%7===0 ? ('+' + i + 'd') : '');
+                                return `<div class="stack-bar" title="${date}: ${v.total} total">
+                                    <div class="seg mature" style="height:${hMat}%" title="Mature: ${v.mature}"></div>
+                                    <div class="seg learning" style="height:${hLearn}%" title="Learning: ${v.learning}"></div>
+                                    <div class="seg new" style="height:${hNew}%" title="New: ${v.new}"></div>
+                                    <div class="stack-day">${label}</div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                        <small class="muted" style="display: block; margin-top: 20px;">Colors: New (blue), Learning (orange), Mature (green)</small>
+                    </div>`;
+
+                    const leechRows = (stats.leeches || []).map(l => `<tr>
+                        <td class="mono">${escapeHtml(l.cardId)}</td>
+                        <td>${escapeHtml(l.spanish || '')}</td>
+                        <td>${Number(l.reps||0)}</td>
+                    </tr>`).join('');
+
+                    const leechHtml = `<div class="chart-container">
+                        <h3>Tricky Cards</h3>
+                        ${leechRows ? `
+                            <table style="width: 100%;">
+                                <thead><tr><th>ID</th><th>Front</th><th>Reps</th></tr></thead>
+                                <tbody>${leechRows}</tbody>
+                            </table>
+                        ` : `<p class="muted">No tricky cards found.</p>`}
+                    </div>`;
+
+                    c.innerHTML = `<h2>Statistics</h2>${kpiHtml}${stackedHtml}${leechHtml}`;
+                } catch (error) {
+                    console.error("Failed to fetch or render stats:", error);
+                    c.innerHTML = `<h2>Statistics</h2><p>An error occurred while fetching your stats.</p>`;
+                }
+            }
+            function openHelpModal() {
+                 const infoContainer = document.getElementById('info-container');
+                 infoContainer.innerHTML = `<div class="info-panel"><button class="close-btn">&times;</button><h3>How It Works</h3><p>Review cards and rate them. The app will show you cards again at the right time to improve memory.</p></div>`;
+                 infoContainer.querySelector('.close-btn').addEventListener('click', () => infoContainer.innerHTML = '');
+            }
+            function openRecommendationsModal() {
+                const infoContainer = document.getElementById('info-container');
+                infoContainer.innerHTML = `<div class="info-panel"><button class="close-btn">&times;</button><h3>Card Tips</h3><p>Make cards personal and about your own life to make them more memorable.</p></div>`;
+                infoContainer.querySelector('.close-btn').addEventListener('click', () => infoContainer.innerHTML = '');
+            }
+            function openScienceModal() {
+                const infoContainer = document.getElementById('info-container');
+                infoContainer.innerHTML = `<div class="info-panel"><button class="close-btn">&times;</button><h3>Why It Works</h3><p>This app uses Spaced Repetition, a scientifically proven method to improve memory retention.</p></div>`;
+                infoContainer.querySelector('.close-btn').addEventListener('click', () => infoContainer.innerHTML = '');
+            }
+            function applyCardTypeLabels() { const type = document.getElementById('cardType').value; const lblMain = document.getElementById('lbl-main'); const fldMain = document.getElementById('fld-main'); const lblEs = document.getElementById('lbl-sent-es'); const fldEs = document.getElementById('fld-sent-es'); const lblEn = document.getElementById('lbl-sent-en'); const fldEn = document.getElementById('fld-sent-en'); if (type === 'Word') { lblMain.childNodes[0].nodeValue = 'Word '; fldMain.placeholder = 'e.g., mesa'; lblEs.childNodes[0].nodeValue = 'Sentence in Spanish '; fldEs.placeholder = 'Use your word to create a sentence'; lblEn.childNodes[0].nodeValue = 'Sentence in English '; fldEn.placeholder = 'Translate your sentence'; } else if (type === 'Word Combination') { lblMain.childNodes[0].nodeValue = 'Word Combination '; fldMain.placeholder = 'e.g., tener ganas de'; lblEs.childNodes[0].nodeValue = 'Sentence in Spanish '; fldEs.placeholder = 'Use your word combination to create a sentence'; lblEn.childNodes[0].nodeValue = 'Sentence in English '; fldEn.placeholder = 'Translate your sentence'; } else if (type === 'Ask a question') { lblMain.childNodes[0].nodeValue = 'Question '; fldMain.placeholder = 'e.g., ¿Dónde está el baño?'; lblEs.childNodes[0].nodeValue = 'Answer (Spanish) '; fldEs.placeholder = 'Type the answer in Spanish'; lblEn.childNodes[0].nodeValue = 'Translation (English) '; fldEn.placeholder = 'Translate the answer into English'; } else if (type === 'Fill in the blank') { lblMain.childNodes[0].nodeValue = 'Sentence with blank '; fldMain.placeholder = 'Use [[word]] for the missing part'; lblEs.childNodes[0].nodeValue = 'Complete sentence (Spanish) '; fldEs.placeholder = 'Write the full sentence with the answer filled in'; lblEn.childNodes[0].nodeValue = 'Translation (English) '; fldEn.placeholder = 'Translation of the full sentence'; } }
+            
+            // Initial call to attach listeners and load data
+            api.get('checkAuth').then(u => {
+                if (!u || !u.userId) { window.location.href = '../login.html'; return; }
+                const adminLink = document.getElementById('admin-link');
+                const adminPill = document.getElementById('admin-pill');
+                if(adminLink) adminLink.hidden = !u.is_admin;
+                if(adminPill) adminPill.hidden = !u.is_admin;
+                attachEventListeners();
+                api.get('getDecks').then(renderDecks); 
+            }).catch(err => {
+                console.error("Authentication check failed:", err);
+                document.body.innerHTML = "Error: Could not verify user authentication. Please try logging in again.";
+            });
+        
+        }); // End of DOMContentLoaded
+    </script>
+</body>
+</html>
+
+
